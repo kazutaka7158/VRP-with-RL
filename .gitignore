@@ -1,6 +1,6 @@
-# Dữ liệu tải về & kết quả sinh ra
-data/
-outputs/
+# Dữ liệu tải về & kết quả sinh ra (chỉ thư mục ở GỐC, không đụng src/data/)
+/data/
+/outputs/
 
 # Python / uv
 __pycache__/
@@ -9,4 +9,4 @@ __pycache__/
 
 # Cache công cụ
 .ipynb_checkpoints/
-backups/
+/backups/
