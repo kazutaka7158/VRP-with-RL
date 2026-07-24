@@ -1,4 +1,4 @@
-# VRP-with-RL — Nền tảng thử nghiệm Pickup-and-Delivery (PDPTW) trên dữ liệu LaDe
+# VRP-with-RL — Nền tảng thử nghiệm thuật toán Pickup-and-Delivery (PDPTW): OR-Tools & Reinforcement Learning
 
 Thử nghiệm các thuật toán giải bài toán **Pickup-and-Delivery có cửa sổ thời gian (PDPTW)**,
 lấy dữ liệu giao vận chặng cuối thật của Cainiao ([LaDe](https://huggingface.co/datasets/Cainiao-AI/LaDe))
