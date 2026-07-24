@@ -1,0 +1,12 @@
+# Dữ liệu tải về & kết quả sinh ra
+data/
+outputs/
+
+# Python / uv
+__pycache__/
+*.pyc
+.venv/
+
+# Cache công cụ
+.ipynb_checkpoints/
+backups/

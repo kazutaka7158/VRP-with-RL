@@ -1,0 +1,16 @@
+# Dữ liệu & xử lý
+numpy
+pandas
+pyarrow
+datasets
+huggingface_hub
+
+# Trực quan hoá
+matplotlib
+folium
+
+# Solver cổ điển (baseline)
+ortools
+
+# RL (Actor-Critic Transformer + PPO)
+torch

@@ -1,0 +1,24 @@
+[project]
+name = "vrp-with-rl"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "datasets>=5.0.0",
+    "folium>=0.20.0",
+    "huggingface-hub>=1.24.0",
+    "matplotlib>=3.11.1",
+    "numpy>=2.5.1",
+    "ortools>=9.15.6755",
+    "pandas>=3.0.5",
+    "pyarrow>=25.0.0",
+    "torch>=2.0",
+]
+
+# Dùng bản torch CPU (nhẹ) cho môi trường local; Colab tự có CUDA build.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
