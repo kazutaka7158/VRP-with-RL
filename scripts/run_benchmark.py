@@ -71,7 +71,7 @@ def main():
     ap.add_argument("--time-limit", type=int, default=15)
     ap.add_argument("--method", choices=["ortools", "rl"], default="ortools",
                     help="phương pháp giải: OR-Tools baseline hay mô hình RL")
-    ap.add_argument("--model", default=str(config.OUTPUTS / "rl" / "actor_critic.pt"),
+    ap.add_argument("--model", default=str(config.OUTPUTS / "rl" / "legacy" / "actor_critic.pt"),
                     help="đường dẫn .pt khi --method rl")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()

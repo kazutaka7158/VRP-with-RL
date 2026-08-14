@@ -35,6 +35,13 @@ def main():
                     help="vẽ đường đi bám road thật qua OSRM (cần mạng)")
     ap.add_argument("--distance", choices=["haversine", "road"], default="haversine",
                     help="ma trận solver tối ưu: haversine (chim bay) hoặc road (OSRM đường bộ)")
+    ap.add_argument("--tw", action="store_true", help="bật ràng buộc cửa sổ thời gian (TW)")
+    ap.add_argument("--deadline", type=int, default=None,
+                    help="hạn giao (phút sau khi mở cửa sổ lấy) cho điểm giao khi bật --tw")
+    ap.add_argument("--speed", type=float, default=25.0, help="tốc độ km/h để quy đổi thời gian")
+    ap.add_argument("--solution-limit", type=int, default=None,
+                    help="dừng sau N lời giải đầu (1 = chỉ PCI khởi tạo, bỏ qua GLS)")
+    ap.add_argument("--map-name", default=None, help="tên file HTML riêng (mặc định pdptw_<label>_n<n>_<mode>)")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
 
@@ -48,14 +55,17 @@ def main():
         pickup_df, delivery_df,
         num_requests=args.n, num_vehicles=args.vehicles, vehicle_capacity=args.capacity,
         strategy=args.strategy, mode=args.mode, open_route=not args.closed,
-        distance=args.distance, seed=args.seed,
+        distance=args.distance, delivery_deadline_min=args.deadline, seed=args.seed,
     )
     optimized = "đường bộ" if args.distance == "road" else "đường chim bay"
     print(f"[instance] {inst.num_nodes} node, {len(inst.pairs)} request, "
           f"{inst.num_vehicles} tài xế, mode={args.mode}, "
-          f"{'mở' if inst.open_route else 'đóng'}, tối ưu theo {optimized}")
+          f"{'mở' if inst.open_route else 'đóng'}, tối ưu theo {optimized}"
+          + (f", TW bật (speed={args.speed}km/h)" if args.tw else ""))
 
-    sol = solve(inst, time_limit=args.time_limit, span_coefficient=args.span_coeff)
+    sol = solve(inst, time_limit=args.time_limit, span_coefficient=args.span_coeff,
+                use_time_windows=args.tw, speed_kmh=args.speed,
+                solution_limit=args.solution_limit)
     if sol is None:
         print("[solver] KHÔNG tìm được lời giải khả thi.")
         return
@@ -101,7 +111,7 @@ def main():
         print(line)
 
     label = "hanoi" if args.source == "hanoi" else args.city
-    name = f"pdptw_{label}_n{args.n}_{args.mode}"
+    name = args.map_name or f"pdptw_{label}_n{args.n}_{args.mode}"
     inst.to_json(config.INSTANCE_DIR / f"{name}.json")
     instance_map(inst, name=f"{name}_instance")
     map_path = solution_map(inst, sol, name=f"{name}_solution", road_info=road_info)

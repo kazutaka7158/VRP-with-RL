@@ -10,8 +10,10 @@ import numpy as np
 
 from ..instance import Instance
 
-# Kích thước vector đặc trưng node: coord(2) + type onehot(3) + demand(1) + pair coord(2).
-FEATURE_DIM = 8
+# Kích thước vector đặc trưng node: coord(2) + type onehot(3) + demand(1) + pair coord(2)
+# + cửa sổ thời gian chuẩn hoá [a,b] (2).
+FEATURE_DIM = 10
+_HORIZON_MIN = 24 * 60  # 1440, để chuẩn hoá cửa sổ thời gian
 
 
 def save_instance(inst: Instance, path: Path):
@@ -28,12 +30,14 @@ def save_instance(inst: Instance, path: Path):
         capacity=int(inst.vehicle_capacity),
         dist=inst.distance_matrix,
         open_route=bool(inst.open_route),
+        max_distance=(-1.0 if inst.max_distance is None else float(inst.max_distance)),
     )
 
 
 def load_instance(path: Path) -> Instance:
     """Nạp instance từ .npz, tái tạo distance_matrix từ file (không recompute haversine)."""
     d = np.load(path)
+    md = float(d["max_distance"]) if "max_distance" in d else -1.0
     return Instance(
         coords=d["coords"],
         demands=d["demands"],
@@ -44,6 +48,7 @@ def load_instance(path: Path) -> Instance:
         open_route=bool(d["open_route"]),
         distance_matrix=d["dist"],
         service_times=d["service"],
+        max_distance=(None if md < 0 else md),
     )
 
 
@@ -75,6 +80,7 @@ def node_features(inst: Instance) -> np.ndarray:
             feats[i, 4] = 1.0  # delivery
         feats[i, 5] = inst.demands[i] / max(inst.vehicle_capacity, 1)
         feats[i, 6:8] = norm[pair_of.get(i, i)]
+        feats[i, 8:10] = inst.time_windows[i] / _HORIZON_MIN   # cửa sổ thời gian [a,b] chuẩn hoá
     return feats
 
 

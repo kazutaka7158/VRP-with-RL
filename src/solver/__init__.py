@@ -1,3 +1,3 @@
-from .ortools_pdptw import Solution, solve
+from .ortools_pdptw import Solution, solve, solve_dynamic
 
-__all__ = ["Solution", "solve"]
+__all__ = ["Solution", "solve", "solve_dynamic"]

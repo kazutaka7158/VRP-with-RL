@@ -56,6 +56,7 @@ def _random_driver_coords(all_lng, all_lat, k, rng, max_km=5.0):
     Dùng rejection sampling: chỉ nhận điểm ngẫu nhiên nếu nằm trong ``max_km`` của một
     điểm dữ liệu thật (các điểm pickup/delivery ở khu dân cư/đất liền), tránh rơi xuống biển.
     """
+    from ..data.synthetic import _in_water  # loại điểm xuất phát rơi xuống Hồ Tây / sông Hồng
     pts = np.column_stack([all_lng, all_lat])
     out = []
     while len(out) < k:
@@ -64,7 +65,7 @@ def _random_driver_coords(all_lng, all_lat, k, rng, max_km=5.0):
             rng.uniform(all_lat.min(), all_lat.max()),
         ])
         nearest_m = haversine_matrix(np.vstack([cand, pts]))[0, 1:].min()
-        if nearest_m <= max_km * 1000:
+        if nearest_m <= max_km * 1000 and not _in_water([cand[0]], [cand[1]])[0]:
             out.append(cand)
     return np.array(out)
 
@@ -80,12 +81,20 @@ def build_instance(
     mode: str = "multi_start",
     open_route: bool = True,
     distance: str = "haversine",
+    delivery_deadline_min: int = None,
+    dynamic_start: bool = False,
+    max_distance_km: float = 40.0,
+    capacity: int = 5,
     seed: int = 0,
 ) -> Instance:
     """Sinh một instance PDPTW gồm ``num_requests`` cặp (pickup, delivery).
 
     ``distance``: "haversine" (đường chim bay) hoặc "road" (ma trận cự ly đường bộ OSRM,
     bất đối xứng; tự fallback về haversine nếu OSRM lỗi).
+    ``delivery_deadline_min``: nếu đặt, cửa sổ điểm giao = [mở cửa sổ lấy, +deadline] (hạn giao);
+    mặc định None -> điểm giao mở tới hết ngày.
+    ``dynamic_start``: chế độ TÀI XẾ ĐỘNG — KHÔNG tạo node xuất phát (tài xế xuất hiện tại pickup đầu
+    của tuyến do RL tạo); ``vehicle_capacity`` = ``capacity`` (trần số đơn/tuyến); lưu ``max_distance``.
     """
     rng = np.random.default_rng(seed)
     lng, lat = schema.COORD
@@ -103,8 +112,11 @@ def build_instance(
 
     coords, demands, tws = [], [], []
 
-    # --- Node xuất phát của xe ---
-    if mode == "multi_start":
+    # --- Node xuất phát của xe (bỏ qua ở chế độ động: tài xế xuất hiện tại pickup đầu) ---
+    if dynamic_start:
+        starts = []
+        vehicle_capacity = capacity
+    elif mode == "multi_start":
         for xy in _random_driver_coords(all_lng, all_lat, num_vehicles, rng):
             coords.append(xy)
             demands.append(0)
@@ -131,7 +143,9 @@ def build_instance(
         d_idx = len(coords)
         coords.append([deliveries.loc[k, lng], deliveries.loc[k, lat]])
         demands.append(-demand)
-        tws.append([p_start[k], _HORIZON_MIN])  # giao sau khi bắt đầu lấy
+        d_end = (_HORIZON_MIN if delivery_deadline_min is None
+                 else min(p_start[k] + delivery_deadline_min, _HORIZON_MIN))
+        tws.append([p_start[k], d_end])  # giao sau khi mở cửa sổ lấy, trước hạn giao
 
         pairs.append((p_idx, d_idx))
 
@@ -151,4 +165,5 @@ def build_instance(
         vehicle_capacity=vehicle_capacity,
         open_route=open_route,
         distance_matrix=dist_matrix,
+        max_distance=(max_distance_km * 1000.0 if dynamic_start else None),
     )

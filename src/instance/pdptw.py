@@ -44,6 +44,7 @@ class Instance:
     distance_matrix: np.ndarray = field(default=None, repr=False)
     service_times: np.ndarray = field(default=None, repr=False)  # (n,) thời gian phục vụ tại node
     best_known: float = None      # quãng đường best-known (nếu có, ví dụ Li & Lim)
+    max_distance: float = None    # trần quãng đường mỗi tuyến (mét) — chế độ tài xế động
 
     def __post_init__(self):
         self.coords = np.asarray(self.coords, dtype=float)

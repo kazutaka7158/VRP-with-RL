@@ -25,6 +25,12 @@ def main():
     ap.add_argument("--distance", choices=["road", "haversine"], default="road",
                     help="road = OSRM (cache), haversine = nhanh (test pipeline)")
     ap.add_argument("--seed-start", type=int, default=0)
+    ap.add_argument("--deadline", type=int, default=None,
+                    help="hạn giao (phút) sau khi mở cửa sổ pickup — sinh TW cho pool")
+    ap.add_argument("--dynamic-start", action="store_true",
+                    help="chế độ tài xế động: không sinh node xuất phát, thêm max_distance")
+    ap.add_argument("--max-distance", type=float, default=40.0, help="trần km/tuyến (dynamic)")
+    ap.add_argument("--capacity", type=int, default=5, help="trần số đơn/tuyến (dynamic)")
     ap.add_argument("--out", default=None, help="thư mục pool (mặc định data/rl/pool_<distance>)")
     args = ap.parse_args()
 
@@ -36,7 +42,9 @@ def main():
         p, d = generate_hanoi_data(num_pickup=max(500, args.n * 4),
                                    num_delivery=max(500, args.n * 4), seed=seed)
         inst = build_instance(p, d, num_requests=args.n, num_vehicles=args.vehicles,
-                              distance=args.distance, seed=seed)
+                              distance=args.distance, delivery_deadline_min=args.deadline,
+                              dynamic_start=args.dynamic_start, max_distance_km=args.max_distance,
+                              capacity=args.capacity, seed=seed)
         save_instance(inst, out / f"inst_{i:05d}.npz")
         if (i + 1) % 10 == 0 or i + 1 == args.count:
             print(f"  {i + 1}/{args.count} instance", flush=True)

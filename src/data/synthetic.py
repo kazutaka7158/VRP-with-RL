@@ -24,20 +24,58 @@ _BASE_DATE = pd.Timestamp("2024-06-01")
 _KM_PER_DEG_LAT = 111.0
 _KM_PER_DEG_LNG = 103.8  # ~ tại vĩ độ 21°
 
+# Vùng nước cần loại trừ (tránh điểm đơn rơi xuống Hồ Tây / sông Hồng).
+_WEST_LAKE = (21.0554, 105.8197, 1.2)  # (lat, lng, bán kính km) — Hồ Tây
+_RED_RIVER = [  # đường tim sông Hồng gần đúng (lat, lng); loại điểm trong _RIVER_HALF_KM
+    (21.090, 105.820), (21.065, 105.845), (21.045, 105.860),
+    (21.020, 105.872), (20.995, 105.888), (20.975, 105.900),
+]
+_RIVER_HALF_KM = 0.8
+
+
+def _in_water(lng, lat):
+    """Trả về mask (bool) các điểm rơi vào vùng nước (Hồ Tây hoặc sông Hồng)."""
+    lng = np.asarray(lng, float)
+    lat = np.asarray(lat, float)
+    wl_lat, wl_lng, wl_r = _WEST_LAKE
+    in_lake = np.hypot((lat - wl_lat) * _KM_PER_DEG_LAT,
+                       (lng - wl_lng) * _KM_PER_DEG_LNG) < wl_r
+    # Khoảng cách tới đường tim sông (mặt phẳng km cục bộ), lấy min qua các đoạn.
+    px, py = lng * _KM_PER_DEG_LNG, lat * _KM_PER_DEG_LAT
+    dmin = np.full(len(lng), np.inf)
+    for (alat, alng), (blat, blng) in zip(_RED_RIVER[:-1], _RED_RIVER[1:]):
+        ax, ay = alng * _KM_PER_DEG_LNG, alat * _KM_PER_DEG_LAT
+        bx, by = blng * _KM_PER_DEG_LNG, blat * _KM_PER_DEG_LAT
+        dx, dy = bx - ax, by - ay
+        t = np.clip(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0.0, 1.0)
+        dmin = np.minimum(dmin, np.hypot(px - (ax + t * dx), py - (ay + t * dy)))
+    return in_lake | (dmin < _RIVER_HALF_KM)
+
 
 def _scatter(region_ids, rng, jitter_km):
-    """Sinh toạ độ (lng, lat) quanh tâm quận tương ứng với mỗi region_id."""
+    """Sinh toạ độ (lng, lat) quanh tâm quận, RESAMPLE điểm rơi xuống nước (giữ trên đất liền)."""
     std_lat = jitter_km / _KM_PER_DEG_LAT
     std_lng = jitter_km / _KM_PER_DEG_LNG
     lat0 = np.array([_HANOI_DISTRICTS[r][1] for r in region_ids])
     lng0 = np.array([_HANOI_DISTRICTS[r][2] for r in region_ids])
     lat = lat0 + rng.normal(0, std_lat, size=len(region_ids))
     lng = lng0 + rng.normal(0, std_lng, size=len(region_ids))
+    bad = _in_water(lng, lat)
+    for _ in range(100):                       # rejection sampling tới khi hết điểm dưới nước
+        if not bad.any():
+            break
+        idx = np.where(bad)[0]
+        lat[idx] = lat0[idx] + rng.normal(0, std_lat, size=len(idx))
+        lng[idx] = lng0[idx] + rng.normal(0, std_lng, size=len(idx))
+        bad = _in_water(lng, lat)
     return lng, lat
 
 
 def _times(n, rng, with_window):
-    """Sinh các cột thời gian. Cửa sổ trong giờ làm việc (8h–17h), rộng 60–180 phút."""
+    """Sinh các cột thời gian. Cửa sổ trong giờ làm việc (8h–17h), rộng 60–180 phút.
+
+    Lưu ý: cửa sổ pickup ở đây bị ``generate_hanoi_data`` GHI ĐÈ theo mô hình batch — giữ hàm này nguyên
+    vẹn để KHÔNG dịch chuyển chuỗi ``rng`` sinh toạ độ (bảo toàn khoảng cách các thí nghiệm cũ)."""
     start_min = rng.integers(8 * 60, 17 * 60, size=n)
     width = rng.integers(60, 180, size=n)
     end_min = start_min + width
@@ -85,8 +123,15 @@ def generate_hanoi_data(
     jitter_km: float = 1.5,
     num_couriers: int = 40,
     seed: int = 0,
+    tw_start_min: int = 9 * 60,
+    tw_batch_span_min: int = 120,
+    tw_complete_min: int = 60,
 ):
     """Sinh dữ liệu synthetic ở Hà Nội.
+
+    Cửa sổ thời gian theo mô hình BATCH: pickup earliest rải trong ``tw_batch_span_min`` phút kể từ
+    ``tw_start_min`` (mặc định 9h–11h); mỗi request có cửa sổ hoàn thành ``tw_complete_min`` phút (mặc định
+    60). Kết hợp ``build_instance(delivery_deadline_min=tw_complete_min)`` để đặt hạn giao = earliest + 60.
 
     Returns:
         (pickup_df, delivery_df) — tương thích ``build_instance`` và ``generate_eda_figures``.
@@ -94,4 +139,12 @@ def generate_hanoi_data(
     rng = np.random.default_rng(seed)
     pickup_df = _build_df(num_pickup, "pickup", rng, jitter_km, num_couriers)
     delivery_df = _build_df(num_delivery, "delivery", rng, jitter_km, num_couriers)
+
+    # Ghi ĐÈ cửa sổ pickup theo mô hình BATCH bằng rng RIÊNG (không đụng chuỗi rng sinh toạ độ):
+    # pickup earliest rải trong [tw_start_min, +tw_batch_span_min] (9h–11h); cửa sổ = tw_complete_min (60p).
+    trng = np.random.default_rng(seed + 987_654_321)
+    e = trng.integers(tw_start_min, tw_start_min + tw_batch_span_min, size=len(pickup_df))
+    to_dt = lambda m: _BASE_DATE + pd.to_timedelta(m, unit="m")
+    pickup_df["time_window_start"] = to_dt(e)
+    pickup_df["time_window_end"] = to_dt(e + tw_complete_min)
     return pickup_df, delivery_df
